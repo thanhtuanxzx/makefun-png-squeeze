@@ -989,7 +989,9 @@ function iterateRange(eng, L, data, s, e, bestL, bestD, bestM, iters, huffIters,
     histogram(bestL, bestD, 0, bestM);
     costsFromHuffCounts(llC, dC);
     const m2 = eng.parseRange(L, s, e, litCostI32, lenCostI32, distCostI32, tL, tD, 0, bpp);
-    const bits = blockBits(tL, tD, 0, m2, false);
+    const bits = bpp > 1
+      ? optimizeBlockDistances(data, s, tL, tD, 0, m2, tryDists, bpp)
+      : blockBits(tL, tD, 0, m2, false);
     if (bits < bestBits) {
       bestBits = bits;
       bestL.set(tL.subarray(0, m2));
@@ -1036,8 +1038,10 @@ function splitAndOptimize(eng, L, data, rowLen, bpp, tryDists, baseL, baseD, bas
       if (blockAltBasin && (z - a) >= 4000) {
         let lits = 0;
         for (let i = 0; i < r.m; i++) if (bd[i] === 0) lits++;
-        if (lits > r.m * 0.45) {
-          costsFromLitHeavy(data, s, e);
+        const tryAlt = lits > r.m * 0.45 ? 'litheavy' : (bpp >= 3 ? 'pixdist' : null);
+        if (tryAlt !== null) {
+          if (tryAlt === 'litheavy') costsFromLitHeavy(data, s, e);
+          else costsFromFixed(bpp);
           const bl2 = new Uint16Array(e - s + 1);
           const bd2 = new Uint16Array(e - s + 1);
           const m0 = eng.parseRange(L, s, e, litCostI32, lenCostI32, distCostI32, bl2, bd2, 0, bpp);
@@ -1097,7 +1101,7 @@ export function deflateRawWasm(data, opts = {}) {
   const initChunks = opts.initChunks ?? 180;
   const dpCap = opts.dpCap ?? 60;
   const passes = opts.passes ?? 2;
-  const basins = opts.basins ?? ['fixed', 'litheavy'];
+  const basins = opts.basins ?? (bpp >= 3 ? ['fixed', 'pixdist', 'litheavy'] : ['fixed', 'litheavy']);
   const blockAltBasin = opts.blockAltBasin ?? true;
 
   const tryDists = buildTryDists(bpp, rowLen);

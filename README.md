@@ -20,11 +20,12 @@ no external dependencies or prebuilt binaries.
    zlib block-splitting bias.
 3. **DEFLATE** (`deflate.mjs`, `wasm-core.mjs`): self-assembled inline WebAssembly BT3 match finder with explicit
    pixel-stride (`bpp`) and row-stride (`rowLen`) match injection, exact non-monotonic `distCost` O(1) RMQ Exact-258
-   shortest-path DP with optimal `skipDist` (1..4) deep-run jumping, iterative distance-basin re-optimization, dual-basin
-   (fixed + empirical literal-heavy) iterated cost models with integer Huffman-length polish, filter-transition-aware
-   hybrid Bottom-Up + Exact O(M^2) DP + incremental-histogram boundary sliding block splitting, exact Package-Merge
-   length-limited Huffman codes, and shortest-path DP header RLE with multi-threshold count smoothing. Every stream is
-   inflated back and verified byte-for-byte against the filtered buffer before use.
+   shortest-path DP with optimal `skipDist` (1..4) deep-run jumping, iterative distance-basin re-optimization, multi-basin
+   (fixed, pixel-stride `pixdist` for multi-bpp, and empirical literal-heavy) iterated cost models with distance-polished
+   integer Huffman-length iterations, filter-transition-aware hybrid Bottom-Up + Exact O(M^2) DP + incremental-histogram
+   boundary sliding block splitting, exact Package-Merge length-limited Huffman codes, and shortest-path DP header RLE with
+   multi-threshold count smoothing. Every stream is inflated back and verified byte-for-byte against the filtered buffer
+   before use.
 
 All computation depends strictly on input bytes (no clock, no randomness), guaranteeing identical bytes across runs,
 with a deterministic symbol-aware work budget to stay safely inside the 60 s wall limit on heavy sets.

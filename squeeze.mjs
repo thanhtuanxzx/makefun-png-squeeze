@@ -465,12 +465,12 @@ function encodeCand(c, width, height, settings) {
 }
 
 // Deterministic byte-counted work budget (never reads wall clock).
-const DEF_1BPP  = { cut: 512, nice: 259, iters: 3, blockIters: 4, huffIters: 2, patience: 2, passes: 2, initChunks: 175, dpCap: 54, blockAltBasin: true };
+const DEF_1BPP  = { cut: 640, nice: 259, iters: 3, blockIters: 4, huffIters: 2, patience: 2, passes: 2, initChunks: 175, dpCap: 60, blockAltBasin: true };
 const DEF_2ND   = { cut: 320, nice: 259, iters: 2, blockIters: 3, huffIters: 2, patience: 1, passes: 1, initChunks: 155, dpCap: 44, blockAltBasin: false };
-const DEF_NORM  = { cut: 256, nice: 259, iters: 2, blockIters: 3, huffIters: 2, patience: 1, passes: 2, initChunks: 165, dpCap: 48, blockAltBasin: true };
+const DEF_NORM  = { cut: 320, nice: 259, iters: 3, blockIters: 3, huffIters: 2, patience: 1, passes: 2, initChunks: 165, dpCap: 52, blockAltBasin: true };
 const DEF_LIGHT = { cut: 160, nice: 259, iters: 2, blockIters: 2, huffIters: 1, patience: 1, passes: 1, initChunks: 125, dpCap: 0, blockAltBasin: false };
 
-const BUDGET = 15200;
+const BUDGET = 15500;
 const oneCost = (c) => 0.35 * (c.raw.length / 1024) + 12.0 * (c.size / 1024);
 
 // Phase 1: screen every image and immediately write verified zlib PNG so every instance holds a valid answer.
@@ -519,7 +519,8 @@ for (const [id, s] of screened) {
         }));
         ranked.sort((a, b) => a.est - b.est);
         chosen = ranked[0].c;
-        if (bpp === 1 && ranked.length > 1 && ranked[1].est <= ranked[0].est * 1.005) {
+        const runnerThresh = bpp === 1 ? 1.005 : 1.003;
+        if (ranked.length > 1 && ranked[1].est <= ranked[0].est * runnerThresh) {
           runnerUp = ranked[1].c;
         }
       }
