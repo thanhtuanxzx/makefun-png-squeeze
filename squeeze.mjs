@@ -373,7 +373,7 @@ const DEF_2ND   = { cut: 256, nice: 259, iters: 2, blockIters: 2, huffIters: 2, 
 const DEF_NORM  = { cut: 320, nice: 259, iters: 3, blockIters: 4, huffIters: 3, patience: 1, passes: 2, initChunks: 150, basins: ['fixed', 'litheavy'], blockAltBasin: false };
 const DEF_LIGHT = { cut: 160, nice: 259, iters: 2, blockIters: 2, huffIters: 1, patience: 1, passes: 1, initChunks: 120, basins: ['fixed', 'litheavy'], blockAltBasin: false };
 // Reserve room for screening and for slower sandbox CPUs.
-const BUDGET = 12000;
+const BUDGET = 13500;
 const oneCost = (c) => 0.9 * (c.raw.length / 1024) + 5.5 * (c.size / 1024);
 const costOf = (s) => oneCost(s.best) + (s.second ? oneCost(s.second) * 0.5 : 0);
 
