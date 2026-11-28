@@ -106,12 +106,14 @@ async function compress(image) {
   }
 
   const defaultPng = pngOfForm(width, height, screened.form, screened.zlib);
+  let bestInput = { form: screened.form, data: screened.data, size: defaultPng.length };
   if (defaultPng.length < best.length) best = defaultPng;
   for (const { form, data } of ranked) {
     for (const strategy of [constants.Z_DEFAULT_STRATEGY, constants.Z_FILTERED]) {
       for (const memLevel of [8, 9]) {
         const candidate = pngOfForm(width, height, form, deflateSync(data, { level: 9, memLevel, strategy }));
         if (candidate.length < best.length) best = candidate;
+        if (candidate.length < bestInput.size) bestInput = { form, data, size: candidate.length };
       }
     }
   }
@@ -128,6 +130,7 @@ async function compress(image) {
     for (const data of dataOptions) {
       const encoded = pngOfForm(width, height, form, deflateSync(data, { level: 9, memLevel: 9 }));
       if (encoded.length < best.length) best = encoded;
+      if (encoded.length < bestInput.size) bestInput = { form, data, size: encoded.length };
       if (paletteCandidate && encoded.length < paletteCandidate.bytes) {
         paletteCandidate = { form, data, bytes: encoded.length };
       }
@@ -138,6 +141,12 @@ async function compress(image) {
     const stream = await zopfli.zlibAsync(data, { numiterations: 1 });
     const encoded = pngOfForm(width, height, form, stream);
     if (encoded.length < best.length) best = encoded;
+  }
+  if (!paletteCandidate && bestInput.form.bpp <= 3) {
+    const { form, data } = bestInput;
+    const stream = await zopfli.zlibAsync(data, { numiterations: 1, blocksplittingmax: 6 });
+    const candidate = pngOfForm(width, height, form, stream);
+    if (candidate.length < best.length) best = candidate;
   }
   return best;
 }
