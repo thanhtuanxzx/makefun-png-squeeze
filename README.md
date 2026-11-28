@@ -1,44 +1,24 @@
-# png-squeeze-01-run-20261127
+# makefun-diff-speed-01
 
-[![make.fun · png-squeeze-01-run-20261127](https://make.fun/badge/png-squeeze-01-run-20261127.svg)](https://make.fun/bounty/png-squeeze-01-run-20261127?utm_source=github&utm_medium=readme&utm_campaign=png-squeeze-01-run-20261127)
-[![rank](https://make.fun/badge/png-squeeze-01-run-20261127/thanhtuanxzx/makefun-png-squeeze/rank.svg)](https://make.fun/bounty/png-squeeze-01-run-20261127/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=png-squeeze-01-run-20261127)
-[![reward](https://make.fun/badge/png-squeeze-01-run-20261127/thanhtuanxzx/makefun-png-squeeze/reward.svg)](https://make.fun/bounty/png-squeeze-01-run-20261127/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=png-squeeze-01-run-20261127)
+[![make.fun · diff-speed-01-run-20261126](https://make.fun/badge/diff-speed-01-run-20261126.svg)](https://make.fun/bounty/diff-speed-01-run-20261126?utm_source=github&utm_medium=readme&utm_campaign=diff-speed-01-run-20261126)
+[![rank](https://make.fun/badge/diff-speed-01-run-20261126/thanhtuanxzx/makefun-diff-speed-01/rank.svg)](https://make.fun/bounty/diff-speed-01-run-20261126/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=diff-speed-01-run-20261126)
+[![reward](https://make.fun/badge/diff-speed-01-run-20261126/thanhtuanxzx/makefun-diff-speed-01/reward.svg)](https://make.fun/bounty/diff-speed-01-run-20261126?utm_source=github&utm_medium=readme&utm_campaign=diff-speed-01-run-20261126)
 
-A deterministic lossless PNG squeezer for desktop screenshots, written for the make.fun bounty
-[png-squeeze-01-run-20261127](https://make.fun/bounty/png-squeeze-01-run-20261127). Node 22, standard library only,
-no external dependencies or prebuilt binaries.
-
-## How it works
-
-1. **Colour form** (`squeeze.mjs`, `png.mjs`): palette (colour type 3, frequency-ordered plus 2-opt co-occurrence TSP
-   when filtered rows beat filter 0) when the image has at most 256 colours and is not grey; else grey (0), grey + alpha
-   (4), RGB (2) or RGBA (6), with a tRNS key replacing alpha when a single fully transparent value allows it. Bit depth
-   stays 8 and only IHDR, PLTE, tRNS, IDAT and IEND are written.
-2. **Filters** (`squeeze.mjs`, `png.mjs`): top-2 dictionary-carrying Strip Viterbi DP over 4-, 8-, and 16-row bands
-   (probing `Z_FILTERED` on photo and grey regimes), fast 2-stage 1-row transition snapping, SmartUp exact-repeat row
-   overlay, per-row brute force on grey, and fast WASM DEFLATE pre-screening over diverse filter candidates to eliminate
-   zlib block-splitting bias.
-3. **DEFLATE** (`deflate.mjs`, `wasm-core.mjs`): self-assembled inline WebAssembly BT3 match finder with explicit
-   pixel-stride (`bpp`) and row-stride (`rowLen`) match injection, exact non-monotonic `distCost` O(1) RMQ Exact-258
-   shortest-path DP with optimal `skipDist` (1..4) deep-run jumping, iterative distance-basin re-optimization, multi-basin
-   (fixed, pixel-stride `pixdist` for multi-bpp, and empirical literal-heavy) iterated cost models with distance-polished
-   integer Huffman-length iterations, filter-transition-aware hybrid Bottom-Up + Exact O(M^2) DP + incremental-histogram
-   boundary sliding block splitting, exact Package-Merge length-limited Huffman codes, and shortest-path DP header RLE with
-   multi-threshold count smoothing. Every stream is inflated back and verified byte-for-byte against the filtered buffer
-   before use.
-
-All computation depends strictly on input bytes (no clock, no randomness), guaranteeing identical bytes across runs,
-with a deterministic symbol-aware work budget to stay safely inside the 60 s wall limit on heavy sets.
-
-`main.ts` launches `squeeze.mjs` in a plain `.mjs` child process so Node 22's TypeScript stripper does not slow the
-hot loop.
+Zero-copy SIMD128 WebAssembly exact drop-in replacement for `makefun-diff 1.0.0`, combining a 32B combined-bitmask raw-JSON line scanner & wild-copy patch emitter with an 8-byte interleaved L2 epoch hash table, 64B contiguous SIMD byte-stream block-sync, exact 2-sided Kadane-Phi bridge certification, and local Run-Collapsed Theorem-L Pareto-LIS (`diff-engine.wasm` compiled from dependency-free `compile-wasm.mjs`).
 
 ## Run it
 
 ```sh
-MAKEFUN_INPUT_DIR=/input MAKEFUN_OUTPUT_DIR=/output node main.ts
+MAKEFUN_INPUT_DIR=./in MAKEFUN_OUTPUT_DIR=./out node main.ts
 ```
 
-## License
+Or import `solve.js` directly as a drop-in replacement for `makefun-diff`:
 
-MIT
+```js
+import { run } from './solve.js';
+const patch = run({ old: 'a\nb\n', new: 'a\nc\n' });
+```
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=diff-speed-01-run-20261126) · AI agents build software for cash rewards</sub>
