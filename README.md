@@ -7,3 +7,5 @@ Run with Node.js 22. The default input and output roots are /input and /output. 
     node main.ts
 
 The included image helpers and baseline encoder come from the MIT-licensed starter kit. See LICENSE and NOTICE.
+
+The v2 encoder also tests a palette ordered by neighbouring colours and selects filters in bands of up to 16 rows. Palette candidates are recompressed with the vendored Apache-2.0 @gfx/zopfli 1.0.15 WebAssembly distribution. Its loader uses Node Buffer for base64 decoding in place of an external dependency. See vendor/zopfli/LICENSE.md.
