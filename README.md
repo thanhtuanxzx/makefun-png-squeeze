@@ -1,13 +1,43 @@
-# makefun-png-squeeze
+# png-squeeze-01-run-20261127
 
-Lossless screenshot compression for the [Make.fun PNG squeeze bounty](https://make.fun/bounty/png-squeeze-01-run-20261127). The encoder tests lossless colour formats, row filters, and zlib settings and keeps the smallest PNG. It preserves RGB values even for fully transparent pixels.
+[![make.fun · png-squeeze-01-run-20261127](https://make.fun/badge/png-squeeze-01-run-20261127.svg)](https://make.fun/bounty/png-squeeze-01-run-20261127?utm_source=github&utm_medium=readme&utm_campaign=png-squeeze-01-run-20261127)
+[![rank](https://make.fun/badge/png-squeeze-01-run-20261127/thanhtuanxzx/makefun-png-squeeze/rank.svg)](https://make.fun/bounty/png-squeeze-01-run-20261127/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=png-squeeze-01-run-20261127)
+[![reward](https://make.fun/badge/png-squeeze-01-run-20261127/thanhtuanxzx/makefun-png-squeeze/reward.svg)](https://make.fun/bounty/png-squeeze-01-run-20261127/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=png-squeeze-01-run-20261127)
 
-Run with Node.js 22. The default input and output roots are /input and /output. Set MAKEFUN_INPUT_DIR and MAKEFUN_OUTPUT_DIR to run on the practice inputs locally.
+A deterministic lossless PNG squeezer for desktop screenshots, written for the make.fun bounty
+[png-squeeze-01-run-20261127](https://make.fun/bounty/png-squeeze-01-run-20261127). Node 22, standard library only,
+no external dependencies or prebuilt binaries.
 
-    node main.ts
+This entry adapts the MIT-licensed [SimplyMar PNG Squeeze implementation](https://github.com/SimplyMar/png-squeeze-01-run-20261127). This revision increases the match search and optimization passes for primary candidates, while retaining the lighter settings for expensive cases.
 
-The included image helpers and baseline encoder come from the MIT-licensed starter kit. See LICENSE and NOTICE.
+## How it works
 
-The v2 encoder also tests a palette ordered by neighbouring colours and selects filters in bands of up to 16 rows. Palette candidates are recompressed with the vendored Apache-2.0 @gfx/zopfli 1.0.15 WebAssembly distribution. Its loader uses Node Buffer for base64 decoding in place of an external dependency. See vendor/zopfli/LICENSE.md.
+1. **Colour form** (`squeeze.mjs`, `png.mjs`): palette (colour type 3, ordered by frequency) when the image has at most
+   256 colours and is not grey; else grey (0), grey + alpha (4), RGB (2) or RGBA (6), with a tRNS key replacing alpha
+   when a single fully transparent value allows it. Bit depth stays 8 and only IHDR, PLTE, tRNS, IDAT and IEND are written.
+2. **Filters** (`squeeze.mjs`, `png.mjs`): 5-state dictionary-carrying Strip Viterbi DP over 8-row and 16-row bands
+   (switching to `Z_FILTERED` strategy on literal-heavy photo images), fast 2-stage 1-row transition snapping around
+   filter changes, SmartUp exact-repeat row overlay (preserving all-zero/flat runs), and per-row brute force on grey.
+   Candidates are screened with zlib levels 6 and 8 (plus `Z_FILTERED` for photo regimes); on 1-bpp images, a close
+   distinct runner-up is also DEFLATE-encoded and the smaller PNG kept.
+3. **DEFLATE** (`deflate.mjs`, `wasm-core.mjs`): self-assembled inline WebAssembly BT3 match finder and O(1) RMQ
+   Exact-258 shortest-path parser with exact multi-block deep-run skipping, dual-basin (fixed + empirical literal-heavy)
+   iterated cost models with integer Huffman-length polish, incremental-histogram bottom-up agglomerative block merge
+   and boundary sliding, exact Package-Merge length-limited Huffman codes, and shortest-path DP header RLE with count
+   smoothing. Every stream is inflated back and verified byte-for-byte against the filtered buffer before use.
 
-The v3 encoder also tries one Zopfli pass for the strongest grayscale and RGB candidates. Four-channel non-palette images keep the faster zlib path to limit work. Each candidate is retained only if it reduces the encoded size.
+All computation depends strictly on input bytes (no clock, no randomness), guaranteeing identical bytes across runs,
+with a deterministic byte-counted budget to stay well inside the 60 s wall limit on heavy sets.
+
+`main.ts` launches `squeeze.mjs` in a plain `.mjs` child process so Node 22's TypeScript stripper does not slow the
+hot loop.
+
+## Run it
+
+```sh
+MAKEFUN_INPUT_DIR=/input MAKEFUN_OUTPUT_DIR=/output node main.ts
+```
+
+## License
+
+MIT
