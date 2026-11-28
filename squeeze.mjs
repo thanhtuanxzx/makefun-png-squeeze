@@ -465,13 +465,46 @@ function encodeCand(c, width, height, settings) {
 }
 
 // Deterministic byte-counted work budget (never reads wall clock).
-const DEF_1BPP  = { cut: 640, nice: 259, iters: 3, blockIters: 4, huffIters: 2, patience: 2, passes: 2, initChunks: 175, dpCap: 60, blockAltBasin: true };
-const DEF_2ND   = { cut: 320, nice: 259, iters: 2, blockIters: 3, huffIters: 2, patience: 1, passes: 1, initChunks: 155, dpCap: 44, blockAltBasin: false };
-const DEF_NORM  = { cut: 320, nice: 259, iters: 3, blockIters: 3, huffIters: 2, patience: 1, passes: 2, initChunks: 165, dpCap: 52, blockAltBasin: true };
-const DEF_LIGHT = { cut: 160, nice: 259, iters: 2, blockIters: 2, huffIters: 1, patience: 1, passes: 1, initChunks: 125, dpCap: 0, blockAltBasin: false };
+const DEF_1BPP = { cut: 320, nice: 259, iters: 2, blockIters: 3, huffIters: 2, patience: 1, passes: 1, initChunks: 150, dpCap: 44, blockAltBasin: false };
+const DEF_NORM = { cut: 192, nice: 259, iters: 2, blockIters: 2, huffIters: 1, patience: 1, passes: 1, initChunks: 130, dpCap: 36, blockAltBasin: false, basins: ['fixed', 'pixdist'] };
+const DEF_LIGHT = { cut: 128, nice: 259, iters: 1, blockIters: 1, huffIters: 1, patience: 1, passes: 1, initChunks: 112, dpCap: 0, blockAltBasin: false, basins: ['fixed'] };
 
-const BUDGET = 15500;
-const oneCost = (c) => 0.35 * (c.raw.length / 1024) + 12.0 * (c.size / 1024);
+const WORK_BUDGET = 8500;
+const candidateCost = c => (0.55 * c.raw.length + 9 * c.size) / 1024;
+
+// Keep the verified fallback on every image. Allocate expensive work first
+// to small encoded images where each byte saved contributes more points.
+function planWork(screened) {
+  const plans = new Map();
+  const priority = [...screened].sort(([, a], [, b]) => a.best.size - b.best.size);
+  let remaining = WORK_BUDGET;
+  for (const [id, { best }] of priority) {
+    const cost = 0.35 * candidateCost(best);
+    if (cost > remaining) continue;
+    plans.set(id, { settings: DEF_LIGHT, screen: false, runner: false });
+    remaining -= cost;
+  }
+  for (const [id, { best, cands }] of priority) {
+    const plan = plans.get(id);
+    if (!plan) continue;
+    const cost = (best.form.bpp === 1 ? 0.55 : 0.45) * candidateCost(best);
+    if (cost > remaining) continue;
+    plan.settings = best.form.bpp === 1 ? DEF_1BPP : DEF_NORM;
+    remaining -= cost;
+
+    if (best.form.bpp !== 1 || cands.length < 2) continue;
+    const second = cands[1];
+    const screenCost = 0.20 * (candidateCost(best) + candidateCost(second));
+    if (screenCost > remaining) continue;
+    plan.screen = true;
+    remaining -= screenCost;
+    const runnerCost = 0.35 * Math.max(candidateCost(best), candidateCost(second));
+    if (runnerCost > remaining) continue;
+    plan.runner = true;
+    remaining -= runnerCost;
+  }
+  return plans;
+}
 
 // Phase 1: screen every image and immediately write verified zlib PNG so every instance holds a valid answer.
 const ids = readdirSync(I).sort();
@@ -490,50 +523,29 @@ for (const id of ids) {
   }
 }
 
-// Phase 2: plan deterministic work budget, then encode each image with WASM optimal DEFLATE.
-const light = new Set();
-let total = 0;
-for (const s of screened.values()) total += oneCost(s.best);
-for (const [id, s] of [...screened].sort((a, b) => oneCost(b[1].best) - oneCost(a[1].best) || (a[0] < b[0] ? -1 : 1))) {
-  if (total <= BUDGET) break;
-  light.add(id);
-  total -= oneCost(s.best) * 0.45;
-}
-
+// Phase 2: spend only the work reserved for this image and keep the smaller PNG.
+const plans = planWork(screened);
 for (const [id, s] of screened) {
+  const plan = plans.get(id);
+  if (!plan) continue;
   try {
-    const isLight = light.has(id);
-    const bpp = s.best.form.bpp;
-
-    // Fast WASM pre-screen on 1-bpp images (and ultra-close multi-bpp ties) to eliminate zlib block-splitting bias
     let chosen = s.best;
     let runnerUp = null;
-    if (!isLight && s.cands.length > 1) {
-      const pool = bpp === 1
-        ? s.cands
-        : s.cands.filter((c, i) => i === 0 || (i < 2 && c.size <= s.best.size * 1.004));
-      if (pool.length > 1) {
-        const ranked = pool.map((c) => ({
-          c,
-          est: estimateDeflateBytes(c.raw, c.form.bpp, c.rowLen, c.isPhoto) + chunkOverhead(c.form),
-        }));
-        ranked.sort((a, b) => a.est - b.est);
-        chosen = ranked[0].c;
-        const runnerThresh = bpp === 1 ? 1.005 : 1.003;
-        if (ranked.length > 1 && ranked[1].est <= ranked[0].est * runnerThresh) {
-          runnerUp = ranked[1].c;
-        }
-      }
+    if (plan.screen) {
+      const ranked = s.cands.slice(0, 2).map(c => ({
+        c, estimate: estimateDeflateBytes(c.raw, c.form.bpp, c.rowLen, c.isPhoto) + chunkOverhead(c.form),
+      })).sort((a, b) => a.estimate - b.estimate);
+      chosen = ranked[0].c;
+      if (plan.runner && ranked[1].estimate <= ranked[0].estimate * 1.005) runnerUp = ranked[1].c;
     }
 
-    const settings = isLight ? DEF_LIGHT : (bpp === 1 ? DEF_1BPP : DEF_NORM);
-    let bestPng = encodeCand(chosen, s.width, s.height, settings);
-    if (!isLight && runnerUp) {
-      const altPng = encodeCand(runnerUp, s.width, s.height, DEF_2ND);
-      if (altPng.length < bestPng.length) bestPng = altPng;
+    let bestPng = encodeCand(chosen, s.width, s.height, plan.settings);
+    if (runnerUp) {
+      const alternative = encodeCand(runnerUp, s.width, s.height, DEF_LIGHT);
+      if (alternative.length < bestPng.length) bestPng = alternative;
     }
-    writeFileSync(join(O, id, 'image.png'), bestPng);
+    if (bestPng.length < s.best.size) writeFileSync(join(O, id, 'image.png'), bestPng);
   } catch {
-    // Verified Phase 1 zlib PNG stands.
+    // The valid Phase 1 PNG remains available.
   }
 }
