@@ -372,7 +372,8 @@ const DEF_1BPP  = { cut: 384, nice: 259, iters: 4, blockIters: 4, huffIters: 3, 
 const DEF_2ND   = { cut: 256, nice: 259, iters: 2, blockIters: 2, huffIters: 2, patience: 1, passes: 1, initChunks: 140, basins: ['fixed', 'litheavy'], blockAltBasin: false };
 const DEF_NORM  = { cut: 320, nice: 259, iters: 3, blockIters: 4, huffIters: 3, patience: 1, passes: 2, initChunks: 150, basins: ['fixed', 'litheavy'], blockAltBasin: false };
 const DEF_LIGHT = { cut: 160, nice: 259, iters: 2, blockIters: 2, huffIters: 1, patience: 1, passes: 1, initChunks: 120, basins: ['fixed', 'litheavy'], blockAltBasin: false };
-const BUDGET = 20000;
+// Reserve room for screening and for slower sandbox CPUs.
+const BUDGET = 12000;
 const oneCost = (c) => 0.9 * (c.raw.length / 1024) + 5.5 * (c.size / 1024);
 const costOf = (s) => oneCost(s.best) + (s.second ? oneCost(s.second) * 0.5 : 0);
 
@@ -395,15 +396,23 @@ for (const id of ids) {
 
 // Phase 2: plan deterministic work budget, then encode each image with WASM optimal DEFLATE.
 const light = new Set();
+const screenedOnly = new Set();
 let total = 0;
 for (const s of screened.values()) total += costOf(s);
-for (const [id, s] of [...screened].sort((a, b) => costOf(b[1]) - costOf(a[1]) || (a[0] < b[0] ? -1 : 1))) {
+const byCost = [...screened].sort((a, b) => costOf(b[1]) - costOf(a[1]) || (a[0] < b[0] ? -1 : 1));
+for (const [id, s] of byCost) {
   if (total <= BUDGET) break;
   light.add(id);
   total -= costOf(s) * 0.45;
 }
+for (const [id, s] of byCost) {
+  if (total <= BUDGET) break;
+  screenedOnly.add(id);
+  total -= costOf(s) * 0.55;
+}
 
 for (const [id, s] of screened) {
+  if (screenedOnly.has(id)) continue;
   try {
     const isLight = light.has(id);
     const settings = isLight ? DEF_LIGHT : (s.best.form.bpp === 1 ? DEF_1BPP : DEF_NORM);
